@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Проклятая цитадель</title>
+<meta name="claude:search" content="Браузерная игра в стиле тёмного фэнтези. Можно жать души, улучшать клинок, открывать сундуки и сражаться с чудовищами. Кликер с простыми боями на тёмном фоне.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Ruslan+Display&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+body{margin:0;background:#120d18;color:#eadfce;font:18px Georgia,serif;text-align:center}
+main{max-width:420px;margin:auto;padding:16px}
+h1{color:#d9a441;font-size:1.6em}
+section{background:#1e1628;border:1px solid #4a3560;border-radius:12px;padding:12px;margin:12px 0}
+button{font:inherit;color:#eadfce;background:#5b1f2e;border:1px solid #d9a441;border-radius:8px;padding:12px;margin:4px;cursor:pointer}
+button:disabled{opacity:.4}
+body{background:radial-gradient(circle at top,#3a1d4d,#0b0710 70%) fixed #0b0710;min-height:100vh}
+h1{font-family:"Ruslan Display",Georgia,serif;text-shadow:0 0 18px #d9a441}
+section{background:#1a1224dd;box-shadow:0 0 16px #000}
+button{background:linear-gradient(#7a2a3c,#3d121d);transition:transform .08s}
+button:active:enabled{transform:scale(.93)}
+#click{font-size:2em;width:100%;padding:28px;border-radius:18px;box-shadow:0 0 22px #7a2a3c}
+progress{width:100%;height:12px;accent-color:#c0344f}
+.pop{position:fixed;pointer-events:none;color:#ffd77a;font-size:1.4em;animation:up .7s forwards}
+@keyframes up{to{transform:translateY(-60px);opacity:0}}
+section{border-radius:18px;box-shadow:0 8px 0 #08050d,0 14px 24px #000}
+button{box-shadow:0 4px 0 #1f0810}
+button:active:enabled{transform:translateY(3px);box-shadow:0 1px 0 #1f0810}
+#shop button{display:block;width:100%;margin:8px 0;font-size:.85em;text-align:left}
+</style>
+</head>
+<body>
+<main>
+<h1>🏰 Проклятая цитадель</h1>
+<p id="rank" style="color:#d9a441"></p>
+<p>💀 Души: <b id="souls"></b> · ⚔️ Клинок: <b id="power"></b><br>👻 Слуги: <b id="servants"></b> · 🏆 Побед: <b id="wins"></b></p>
+<section>
+<button id="click">🗡 Жать души</button>
+<button id="up"></button>
+<button id="help"></button>
+</section>
+<section>
+<h2 style="margin:4px;color:#d9a441">🏠 Мой дом</h2>
+<canvas id="home" width="320" height="150" style="width:100%;border-radius:8px"></canvas>
+<p id="income"></p>
+<div id="shop"></div>
+</section>
+<section>
+<p>🎁 Сундук Бездны — 50 душ</p>
+<button id="box">Открыть</button>
+<p id="boxlog"></p>
+</section>
+<section>
+<canvas id="scene" width="320" height="160" style="width:100%;border-radius:8px"></canvas>
+<p id="log">Во тьме кто-то ждёт…</p>
+<p>Ваше здоровье</p><progress id="hp" max="100" value="100"></progress>
+<p>Здоровье врага</p><progress id="ehp" max="100" value="0"></progress>
+<button id="start">👁 Искать врага</button>
+<button id="hit" disabled>⚔️ Удар</button>
+<button id="heal" disabled>🧪 Зелье</button>
+</section>
+</main>
+<script>
+let s={souls:0,power:1},f=null;
+try{s=JSON.parse(localStorage.getItem('citadel'))||s}catch(e){}
+const $=id=>document.getElementById(id);
+const HOME=[['🪦 Кладбище',50,1],['⚒ Кузница',250,4],['🧪 Лаборатория',900,12],['🗼 Башня мага',3000,35],['🐉 Логово дракона',10000,100]];
+let drawHome=()=>{};
+setTimeout(()=>{
+  s.home=s.home||[0,0,0,0,0];
+  const homeCost=i=>Math.round(HOME[i][1]*Math.pow(1.5,s.home[i]));
+  const btn=HOME.map((b,i)=>{
+    const e=document.createElement('button');
+    e.onclick=()=>{if(s.souls>=homeCost(i)){s.souls-=homeCost(i);s.home[i]++;draw()}};
+    $('shop').append(e);return e;
+  });
+  const h=$('home').getContext('2d');
+  const r=(c,x,y,w,d)=>{h.fillStyle=c;h.fillRect(x,y,w,d)};
+  const poly=(c,...p)=>{h.fillStyle=c;h.beginPath();h.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)h.lineTo(p[i],p[i+1]);h.fill()};
+  const shade=(a,...p)=>poly('rgba('+a+')',...p);
+  const cube=(c,x,y,w,d)=>{
+    shade('0,0,0,.35',x,y+d,x+w,y+d,x+w+28,y+d-9,x+14,y+d-9);
+    r(c,x,y,w,d);
+    const side=[x+w,y,x+w+12,y-8,x+w+12,y+d-8,x+w,y+d];
+    poly(c,...side);shade('0,0,0,.45',...side);
+    const top=[x,y,x+12,y-8,x+w+12,y-8,x+w,y];
+    poly(c,...top);shade('255,255,255,.2',...top);
+  };
+  const roof=(c,x,y,w)=>{
+    const px=x+w/2+6,py=y-28,right=[x+w,y,x+w+12,y-8,px,py];
+    poly(c,x-4,y,x+w,y,px,py);poly(c,...right);shade('0,0,0,.4',...right);
+  };
+  drawHome=()=>{
+    let inc=0;
+    HOME.forEach((b,i)=>{
+      inc+=b[2]*s.home[i];
+      btn[i].textContent=b[0]+' ('+s.home[i]+') · '+homeCost(i)+' 💀 · +'+b[2]+'/с';
+      btn[i].disabled=s.souls<homeCost(i);
+    });
+    $('income').textContent='Доход дома: '+inc+' душ в секунду';
+    const sky=h.createLinearGradient(0,0,0,100);
+    sky.addColorStop(0,'#0b0820');sky.addColorStop(1,'#7a2f5a');
+    r(sky,0,0,320,150);
+    poly('#2a1640',0,100,60,45,120,100);poly('#241238',80,100,190,35,300,100);
+    r('#2b2030',0,100,320,50);
+    h.strokeStyle='#4a3552';h.beginPath();
+    for(let i=-6;i<=6;i++){h.moveTo(160+i*16,100);h.lineTo(160+i*55,150)}
+    for(const y of[108,119,133]){h.moveTo(0,y);h.lineTo(320,y)}
+    h.stroke();
+    cube('#7a5468',135,80,46,45);roof('#a8394a',135,80,46);r('#ffb347',142,90,10,10);r('#2a1620',160,100,13,25);
+    const [a,f2,l,t,d]=s.home;
+    for(let i=0;i<Math.min(a,5);i++){r('#8a8f9e',8+i*11,115,7,10);r('#8a8f9e',6+i*11,117,11,3)}
+    if(f2){cube('#6a5048',66,98,40,30);roof('#4a342c',66,98,40);r('#ff7a2a',78,110,14,12)}
+    if(l){cube('#457064',196,96,34,34);roof('#2c5a4c',196,96,34);r('#6dff9a',206,106,12,12)}
+    if(t){cube('#53399a',245,52,20,76);roof('#7a55cc',245,52,20);r('#ffe07a',251,64,8,12)}
+    if(d){cube('#c0344f',280,112,22,18);cube('#c0344f',272,101,14,13);r('#ffd77a',275,104,3,3);poly('#7a1f33',292,110,312,82,316,112)}
+  };
+  setInterval(()=>{
+    s.souls+=HOME.reduce((n,b,i)=>n+b[2]*s.home[i],0);draw();
+  },1000);
+  draw();
+});
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const price=()=>s.power*s.power*25;
+s.servants=s.servants||0;s.wins=s.wins||0;
+const cost=()=>(s.servants+1)*100;
+function draw(){
+  $('souls').textContent=s.souls;
+  $('power').textContent=s.power;
+  $('up').textContent='🔥 Улучшить: '+price();
+  $('up').disabled=s.souls<price();
+  $('rank').textContent=s.wins>=25?'👑 Повелитель Тьмы':s.wins>=10?'🦇 Охотник на чудовищ':s.wins>=3?'⚔️ Жнец':'🕯 Странник';
+  $('servants').textContent=s.servants;
+  $('wins').textContent=s.wins;
+  $('help').textContent='👻 Слуга (+1/сек): '+cost();
+  $('help').disabled=s.souls<cost();
+  $('hp').value=f?f.hp:100;
+  $('ehp').max=f?f.max:100;
+  $('ehp').value=f?f.enemy:0;
+  $('box').disabled=s.souls<50;
+  $('hit').disabled=!f;
+  $('heal').disabled=!f||!f.potions;
+  $('start').disabled=!!f;
+  drawHome();
+  try{localStorage.setItem('citadel',JSON.stringify(s))}catch(e){}
+}
+$('click').onclick=e=>{
+  s.souls+=s.power;draw();
+  const n=document.createElement('div');
+  n.className='pop';n.textContent='+'+s.power;
+  n.style.left=(e.clientX||innerWidth/2)+'px';
+  n.style.top=((e.clientY||innerHeight/2)-20)+'px';
+  document.body.append(n);setTimeout(()=>n.remove(),700);
+};
+$('help').onclick=()=>{s.souls-=cost();s.servants++;draw()};
+setInterval(()=>{if(s.servants){s.souls+=s.servants;draw()}},1000);
+$('up').onclick=()=>{s.souls-=price();s.power++;draw()};
+$('box').onclick=()=>{
+  const r=Math.random(),win=r<.35?0:r<.7?30:r<.95?80:300;
+  s.souls+=win-50;
+  $('boxlog').textContent=win?'Вы нашли '+win+' душ!':'Внутри лишь прах…';
+  draw();
+};
+function show(text){
+  $('log').textContent=text+(f?' | '+f.name+': '+f.enemy+' ❤️, вы: '+f.hp+' ❤️, зелий: '+f.potions:'');
+  draw();
+}
+$('start').onclick=()=>{
+  const ev=Math.random();
+  if(ev<.12){const n=rnd(20,90);s.souls+=n;return show('✨ Вы нашли алтарь: +'+n+' душ.')}
+  if(ev<.2){const n=Math.min(s.souls,rnd(10,40));s.souls-=n;return show('🦇 Летучие мыши украли '+n+' душ!')}
+  const boss=s.wins%5===4;
+  const name=boss?'🐉 Костяной дракон':['💀 Скелет','🐺 Теневой волк','🧛 Упырь','👻 Призрак','🕷 Паук'][rnd(0,4)];
+  const hp=boss?220:100;
+  f={name,boss,max:hp,enemy:hp,hp:100,potions:3};
+  show(boss?'Пробудился босс!':'Враг выходит из тьмы!');
+};
+function turn(text){
+  if(f.enemy<=0){
+    const win=f.boss?500:100;
+    f=null;s.souls+=win;s.wins++;
+    return show('🏆 Победа! +'+win+' душ.');
+  }
+  f.hp-=rnd(10,24);
+  if(f.hp<=0){f=null;return show('☠️ Вы пали. Попробуйте снова.')}
+  show(text);
+}
+$('hit').onclick=()=>{
+  atk=15;
+  const crit=Math.random()<.15;
+  const d=(rnd(12,25)+Math.min(s.power,10))*(crit?2:1);
+  f.enemy-=d;turn((crit?'💥 Критический удар! ':'')+'Урон: '+d+'.');
+  if(navigator.vibrate)navigator.vibrate(crit?120:30);
+};
+$('heal').onclick=()=>{
+  f.potions--;f.hp=Math.min(100,f.hp+35);turn('Вы выпили зелье.');
+};
+let atk=0;
+const g=$('scene').getContext('2d');
+let deep=false;
+const box=(c,x,y,w,h)=>{
+  if(deep&&w>=5&&h>=5){
+    for(let k=6;k>0;k--){
+      g.fillStyle=c;g.fillRect(x+k,y-k*.6,w,h);
+      g.fillStyle='rgba(0,0,0,.45)';g.fillRect(x+k,y-k*.6,w,h);
+    }
+  }
+  g.fillStyle=c;g.fillRect(x,y,w,h);
+};
+function scene(t){
+  const bob=Math.round(Math.sin(t/300)*2),lunge=atk>0?Math.sin(atk--/15*Math.PI)*120:0;
+  const sky=g.createLinearGradient(0,0,0,135);
+  const zone=Math.floor(s.wins/3)%3;
+  const skies=[['#0b0820','#3a1a52','#8a2f4a'],['#031312','#0f3b34','#4a7a4a'],['#160303','#551212','#d9632a']][zone];
+  sky.addColorStop(0,skies[0]);sky.addColorStop(.6,skies[1]);sky.addColorStop(1,skies[2]);
+  box(sky,0,0,320,160);
+  for(let i=0;i<35;i++){g.globalAlpha=.4+.6*Math.abs(Math.sin(t/700+i));box('#fff',(i*83)%320,(i*37)%80,1.5,1.5)}
+  g.globalAlpha=1;
+  g.fillStyle='#eadfce';g.font='12px Georgia';g.fillText(['Проклятый замок','Гнилые топи','Пепельные пустоши'][zone],8,14);
+  g.shadowColor='#ffe9b0';g.shadowBlur=25;g.fillStyle='#f4ecd0';
+  g.beginPath();g.arc(262,30,15,0,7);g.fill();g.shadowBlur=0;
+  const c='#1c1030';
+  deep=true;
+  box(c,105,80,110,55);box(c,95,55,24,80);box(c,201,62,24,73);box(c,145,40,30,95);
+  deep=false;
+  for(const[rx,ry,rw]of[[95,55,24],[201,62,24],[145,40,30]]){g.fillStyle=c;g.beginPath();g.moveTo(rx-4,ry);g.lineTo(rx+rw/2,ry-24);g.lineTo(rx+rw+4,ry);g.fill()}
+  for(const[wx,wy]of[[104,70],[156,58],[163,85],[210,78],[128,95]])box('#ffb347',wx,wy,4,7);
+  box('#22171f',0,132,320,28);box('#4a2f45',0,132,320,3);
+  for(let i=0;i<16;i++){g.globalAlpha=.12;box('#c9b6ff',((i*47+t/60)%360)-30,122+(i%4)*5,40,4)}
+  g.globalAlpha=.4;box('#000',34+lunge,128,40,6);if(f)box('#000',224,131,52,6);g.globalAlpha=1;
+  g.strokeStyle='rgba(201,182,255,.2)';g.beginPath();
+  for(let i=-5;i<=5;i++){g.moveTo(160+i*22,133);g.lineTo(160+i*60,160)}
+  g.moveTo(0,142);g.lineTo(320,142);g.moveTo(0,152);g.lineTo(320,152);g.stroke();
+  deep=true;
+  const h=40+lunge,y=80+bob;
+  box('#7a2a3c',h-6,y+18,10,30);
+  box('#8a8f9e',h,y+16,22,28);
+  box('#e8c9a0',h+3,y,16,16);
+  box('#555',h+2,y+44,7,10);box('#555',h+14,y+44,7,10);
+  box('#d9d9e8',h+24,y+4,4,30);box('#d9a441',h+20,y+30,12,4);
+  if(f){
+    const e=240+(atk>0&&atk<8?6:0);
+    if(f.boss){
+      box('#d8d0b8',e-20,70-bob,60,50);box('#d8d0b8',e-42,52-bob,30,26);
+      box('#c0344f',e-36,60-bob,6,6);box('#8a8270',e+10,40-bob,34,30);
+      box('#d8d0b8',e-14,120,10,14);box('#d8d0b8',e+24,120,10,14);
+    }else if(f.name.includes('волк')){
+      box('#4a4a63',e,100-bob,44,20);box('#4a4a63',e-16,90-bob,22,20);
+      box('#4a4a63',e-12,82-bob,6,8);box('#ff5a5a',e-11,95-bob,5,5);
+      box('#4a4a63',e+4,120,7,14);box('#4a4a63',e+32,120,7,14);
+    }else if(f.name.includes('Призрак')){
+      g.globalAlpha=.7;box('#bfe8ff',e,76+bob*3,28,36);for(let i=0;i<3;i++)box('#bfe8ff',e+i*11,112+bob*3,6,10);
+      g.globalAlpha=1;box('#123',e+5,86+bob*3,5,8);box('#123',e+17,86+bob*3,5,8);
+    }else if(f.name.includes('Паук')){
+      box('#111',e,100+bob,36,24);box('#111',e-14,108+bob,18,16);box('#ff3b3b',e-10,112+bob,4,4);box('#ff3b3b',e-3,112+bob,4,4);
+      for(let i=0;i<4;i++){box('#111',e-8+i*14,122,4,12);box('#111',e-8+i*14,98,4,6)}
+    }else{f.name.includes('Упырь')?'#7fae7a':'#e6e0d0';
+      box(c,e+2,80-bob,20,18);box(c,e+5,98-bob,14,22);
+      box(c,e+4,120,5,14);box(c,e+16,120,5,14);box(c,e-8,102-bob,14,5);
+      box('#c0344f',e+6,86-bob,4,4);box('#c0344f',e+14,86-bob,4,4);
+    }
+  }
+  deep=false;
+  requestAnimationFrame(scene);
+}
+requestAnimationFrame(scene);
+draw();
+</script>
+</body>
+</html>
